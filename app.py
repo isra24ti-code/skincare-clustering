@@ -74,8 +74,17 @@ div[data-baseweb="select"] > div {
     border: none !important;
 }
 
-.stAlert p {
-    color: #1A237E !important;
+/* Kotak Info Arsitektur Model di Sidebar */
+div[data-testid="stAlert"] {
+    background-color: #FCE4EC !important;
+    border: 1px solid #F48FB1 !important;
+    border-radius: 12px !important;
+}
+
+div[data-testid="stAlert"] p,
+div[data-testid="stAlert"] span,
+div[data-testid="stAlert"] strong {
+    color: #6B123B !important;
 }
 
 /* Hero Banner */
@@ -329,13 +338,17 @@ hr {
 # LOAD MODEL DAN DATA (100% SINKRON COLAB)
 # ==========================================
 @st.cache_resource
-def load_assets():
-    art = joblib.load("model_skincare_clustering.joblib")
-    df = pd.read_csv("data_produk_cluster.csv")
-    return art, df
+def load_model():
+    return joblib.load("model_skincare_clustering.joblib")
 
 
-art, df = load_assets()
+@st.cache_data
+def load_data():
+    return pd.read_csv("data_produk_cluster.csv")
+
+
+art = load_model()
+df = load_data().copy()
 
 tfidf = art["tfidf"]
 scaler = art["scaler"]
