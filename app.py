@@ -18,16 +18,25 @@ def load_assets():
 
 art, df = load_assets()
 
+# Deteksi otomatis nama kolom klaster di CSV
+cluster_col = next(
+    (c for c in df.columns if "cluster" in c.lower() or "label" in c.lower()),
+    df.columns[-1]
+)
+
 tfidf = art["tfidf"]
 scaler = art["scaler"]
 weight = art.get("weight", art.get("num_weight", art.get("bobot", 0.1)))
 model = art["model"]
 num_cols = art.get("num_cols", ["price_clean", "jumlah_bahan"])
 
+n_klaster = art.get("n_clusters", df[cluster_col].nunique())
+nama_model = art.get("best_model_name", "K-Means")
+
 st.title("🧴 Sistem Clustering & Rekomendasi Produk Skincare")
 st.markdown(
-    f"Model aktif: **{art.get('best_model_name', 'K-Means')}** dengan "
-    f"**k = {art.get('n_clusters', df['cluster'].nunique())} klaster** "
+    f"Model aktif: **{nama_model}** dengan "
+    f"**k = {n_klaster} klaster** "
     f"(Bobot fitur numerik = `{weight}`)"
 )
 
@@ -78,41 +87,38 @@ with tab1:
             X_new = np.hstack([X_t, X_n])
 
             pred_cluster = int(model.predict(X_new)[0])
-            anggota = df[df["cluster"] == pred_cluster]
+            anggota = df[df[cluster_col] == pred_cluster]
 
             st.success(f"Produk ini masuk ke **Klaster {pred_cluster}** (mirip dengan **{len(anggota)} produk** lainnya).")
             st.markdown("#### Rekomendasi Produk Serupa:")
-            st.dataframe(
-                anggota[["product_name", "product_type", "price_clean", "jumlah_bahan"]].head(5),
-                use_container_width=True
-            )
+            cols_tampil = [c for c in ["product_name", "product_type", "price_clean", "jumlah_bahan"] if c in df.columns]
+            st.dataframe(anggota[cols_tampil].head(5), use_container_width=True)
 
 # ================= TAB 2 =================
 with tab2:
     st.subheader("Jelajahi Anggota & Karakteristik Setiap Klaster")
-    daftar_klaster = sorted(df["cluster"].unique())
+    daftar_klaster = sorted(df[cluster_col].unique())
     pilih_k = st.selectbox("Pilih ID Klaster:", daftar_klaster)
-    sub = df[df["cluster"] == pilih_k]
+    sub = df[df[cluster_col] == pilih_k]
 
     c1, c2, c3 = st.columns(3)
     c1.metric("Jumlah Produk", len(sub))
-    c2.metric("Rata-rata Harga", f"£{sub['price_clean'].mean():.2f}")
-    c3.metric("Kategori Terbanyak", sub["product_type"].mode()[0])
+    c2.metric("Rata-rata Harga", f"£{sub['price_clean'].mean():.2f}" if "price_clean" in sub.columns else "-")
+    c3.metric("Kategori Terbanyak", sub["product_type"].mode()[0] if "product_type" in sub.columns and not sub.empty else "-")
 
-    semua_bahan = [
-        b.strip()
-        for row in sub["clean_ingreds"].dropna()
-        for b in str(row).split(",")
-        if b.strip()
-    ]
-    top_bahan = Counter(semua_bahan).most_common(8)
-    teks_bahan = ", ".join([f"{b} ({n})" for b, n in top_bahan])
-    st.info(f"**8 Bahan Paling Dominan:** {teks_bahan}")
+    if "clean_ingreds" in sub.columns:
+        semua_bahan = [
+            b.strip()
+            for row in sub["clean_ingreds"].dropna()
+            for b in str(row).split(",")
+            if b.strip()
+        ]
+        top_bahan = Counter(semua_bahan).most_common(8)
+        teks_bahan = ", ".join([f"{b} ({n})" for b, n in top_bahan])
+        st.info(f"**8 Bahan Paling Dominan:** {teks_bahan}")
 
-    st.dataframe(
-        sub[["product_name", "product_type", "price_clean", "jumlah_bahan"]],
-        use_container_width=True
-    )
+    cols_tampil = [c for c in ["product_name", "product_type", "price_clean", "jumlah_bahan"] if c in df.columns]
+    st.dataframe(sub[cols_tampil], use_container_width=True)
 
 # ================= TAB 3 =================
 with tab3:
@@ -122,4 +128,4 @@ with tab3:
     if metrics_dict:
         st.json(metrics_dict)
     else:
-        st.json(art)
+        st.json({k: str(v) for k, v in art.items() if k not in ["tfidf", "scaler", "model"]})
