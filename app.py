@@ -1,20 +1,306 @@
 import joblib
-import numpy as np
 import pandas as pd
 import streamlit as st
+import numpy as np
 from collections import Counter
+from sklearn.metrics.pairwise import cosine_similarity
 
+# ==========================================
+# KONFIGURASI HALAMAN
+# ==========================================
 st.set_page_config(
-    page_title="Sistem Clustering & Rekomendasi Produk Skincare",
+    page_title="Skincare AI Dashboard",
     page_icon="🧴",
-    layout="wide"
+    layout="wide",
+    initial_sidebar_state="expanded"
 )
 
+# ==========================================
+# CUSTOM CSS (LUXURY BEAUTY EDITORIAL THEME)
+# ==========================================
+st.markdown("""
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
+
+html, body, [class*="css"] {
+    font-family: 'Plus Jakarta Sans', sans-serif;
+}
+
+/* Latar Utama */
+.stApp {
+    background: linear-gradient(180deg, #FFF7FA 0%, #FFFDFE 100%);
+    color: #2B1720;
+}
+
+/* Sidebar */
+[data-testid="stSidebar"] {
+    background: linear-gradient(180deg, #FDF0F5 0%, #FCE4EC 100%);
+    border-right: 1px solid #F8BBD0;
+}
+
+[data-testid="stSidebar"] h1, 
+[data-testid="stSidebar"] h2, 
+[data-testid="stSidebar"] h3 {
+    color: #880E4F !important;
+}
+
+/* Hero Banner */
+.hero {
+    background: linear-gradient(125deg, #880E4F 0%, #C2185B 55%, #EC407A 100%);
+    padding: 36px 40px;
+    border-radius: 24px;
+    color: white;
+    margin-bottom: 26px;
+    box-shadow: 0 12px 30px rgba(136, 14, 79, 0.18);
+    position: relative;
+    overflow: hidden;
+}
+
+.hero-badge {
+    display: inline-block;
+    background: rgba(255, 255, 255, 0.2);
+    backdrop-filter: blur(6px);
+    padding: 5px 14px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.5px;
+    margin-bottom: 12px;
+    text-transform: uppercase;
+}
+
+.hero h1 {
+    color: #FFFFFF !important;
+    font-size: 32px;
+    font-weight: 800;
+    margin: 0 0 8px 0;
+    letter-spacing: -0.5px;
+}
+
+.hero p {
+    color: #FCE4EC;
+    font-size: 15px;
+    margin: 0 0 18px 0;
+    max-width: 720px;
+    line-height: 1.5;
+}
+
+.hero-pills {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+}
+
+.hero-pill {
+    background: rgba(255, 255, 255, 0.16);
+    border: 1px solid rgba(255, 255, 255, 0.3);
+    padding: 6px 14px;
+    border-radius: 12px;
+    font-size: 13px;
+    font-weight: 600;
+    color: #FFFFFF;
+}
+
+/* Section Title */
+.section-title {
+    color: #880E4F;
+    font-size: 22px;
+    font-weight: 800;
+    margin: 4px 0 4px 0;
+    letter-spacing: -0.3px;
+}
+
+.section-sub {
+    color: #6D4C5B;
+    font-size: 14px;
+    margin-bottom: 18px;
+}
+
+/* Metric Cards */
+div[data-testid="metric-container"] {
+    background: #FFFFFF;
+    border: 1px solid #F8BBD0;
+    padding: 18px 20px;
+    border-radius: 18px;
+    box-shadow: 0 4px 14px rgba(173, 20, 87, 0.05);
+    transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+div[data-testid="metric-container"]:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 8px 20px rgba(173, 20, 87, 0.10);
+}
+
+[data-testid="stMetricValue"] {
+    color: #AD1457 !important;
+    font-weight: 800 !important;
+    font-size: 26px !important;
+}
+
+[data-testid="stMetricLabel"] {
+    color: #7A5263 !important;
+    font-weight: 600 !important;
+}
+
+/* Tabs */
+.stTabs [data-baseweb="tab-list"] {
+    gap: 8px;
+    background: #FCE4EC;
+    padding: 7px;
+    border-radius: 16px;
+    margin-bottom: 16px;
+}
+
+.stTabs [data-baseweb="tab"] {
+    background: transparent;
+    border-radius: 11px;
+    color: #880E4F;
+    font-weight: 700;
+    padding: 10px 20px;
+    border: none;
+}
+
+.stTabs [aria-selected="true"] {
+    background: #FFFFFF !important;
+    color: #AD1457 !important;
+    box-shadow: 0 3px 10px rgba(173, 20, 87, 0.12);
+}
+
+/* Primary Button */
+.stButton > button[kind="primary"], .stButton > button {
+    background: linear-gradient(90deg, #C2185B 0%, #880E4F 100%);
+    color: #FFFFFF;
+    border: none;
+    border-radius: 14px;
+    padding: 12px 22px;
+    font-weight: 700;
+    letter-spacing: 0.3px;
+    box-shadow: 0 6px 16px rgba(173, 20, 87, 0.22);
+    transition: all 0.25s ease;
+}
+
+.stButton > button:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 8px 22px rgba(173, 20, 87, 0.32);
+    color: #FFFFFF;
+}
+
+/* Product Recommendation Card */
+.product-card {
+    background: #FFFFFF;
+    border: 1px solid #F8BBD0;
+    border-left: 5px solid #D81B60;
+    border-radius: 16px;
+    padding: 16px 20px;
+    margin-bottom: 12px;
+    box-shadow: 0 4px 12px rgba(136, 14, 79, 0.04);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 12px;
+}
+
+.product-title {
+    font-size: 16px;
+    font-weight: 700;
+    color: #2B1720;
+    margin-bottom: 4px;
+}
+
+.product-meta {
+    font-size: 13px;
+    color: #6D4C5B;
+}
+
+.badge-type {
+    background: #FCE4EC;
+    color: #AD1457;
+    padding: 3px 10px;
+    border-radius: 8px;
+    font-weight: 700;
+    font-size: 12px;
+    margin-right: 8px;
+}
+
+.badge-match {
+    background: #E8F5E9;
+    color: #2E7D32;
+    padding: 4px 10px;
+    border-radius: 8px;
+    font-weight: 700;
+    font-size: 12px;
+}
+
+.product-price {
+    font-size: 19px;
+    font-weight: 800;
+    color: #AD1457;
+    text-align: right;
+}
+
+/* Ingredient Bar */
+.ingred-card {
+    background: #FFFFFF;
+    border: 1px solid #F8BBD0;
+    border-radius: 14px;
+    padding: 12px 16px;
+    margin-bottom: 10px;
+}
+
+.ingred-header {
+    display: flex;
+    justify-content: space-between;
+    font-size: 13px;
+    font-weight: 700;
+    color: #4A152C;
+    margin-bottom: 6px;
+}
+
+.ingred-bar-bg {
+    background: #FCE4EC;
+    height: 8px;
+    border-radius: 99px;
+    overflow: hidden;
+}
+
+.ingred-bar-fill {
+    background: linear-gradient(90deg, #EC407A, #AD1457);
+    height: 100%;
+    border-radius: 99px;
+}
+
+/* Dataframe & Divider */
+div[data-testid="stDataFrame"] {
+    border: 1px solid #F8BBD0;
+    border-radius: 14px;
+    overflow: hidden;
+}
+
+hr {
+    border-color: #F8BBD0;
+    margin: 22px 0;
+}
+
+.footer {
+    text-align: center;
+    color: #8E6376;
+    padding: 24px 10px;
+    font-size: 13px;
+}
+</style>
+""", unsafe_allow_html=True)
+
+
+# ==========================================
+# LOAD MODEL DAN DATA (ANTI-KEYERROR)
+# ==========================================
 @st.cache_resource
 def load_assets():
     art = joblib.load("model_skincare_clustering.joblib")
     df = pd.read_csv("data_produk_cluster.csv")
     return art, df
+
 
 art, df = load_assets()
 
@@ -33,45 +319,131 @@ num_cols = art.get("num_cols", ["price_clean", "jumlah_bahan"])
 n_klaster = art.get("n_clusters", df[cluster_col].nunique())
 nama_model = art.get("best_model_name", "K-Means")
 
-st.title("🧴 Sistem Clustering & Rekomendasi Produk Skincare")
-st.markdown(
-    f"Model aktif: **{nama_model}** dengan "
-    f"**k = {n_klaster} klaster** "
-    f"(Bobot fitur numerik = `{weight}`)"
-)
 
+# ==========================================
+# SIDEBAR
+# ==========================================
+with st.sidebar:
+    st.markdown("## 🧴 Skincare AI")
+    st.caption("SMART FORMULATION & PRODUCT ANALYTICS")
+    st.divider()
+
+    st.markdown("### 📌 Ringkasan Dataset")
+    col_s1, col_s2 = st.columns(2)
+    col_s1.metric("Produk", f"{len(df):,}")
+    col_s2.metric("Klaster", n_klaster)
+
+    st.markdown("### 🤖 Arsitektur Model")
+    st.info(f"**Algoritma:** {nama_model}\n\n**Bobot Numerik:** `{weight}`")
+
+    st.markdown("### 💡 Cara Penggunaan")
+    st.markdown("""
+    1. Pilih contoh formulasi atau ketik daftar bahan (**INCI**).
+    2. Tentukan perkiraan harga produk.
+    3. Tekan tombol **Analisis & Cari Rekomendasi**.
+    4. Lihat klaster & rekomendasi produk paling mirip.
+    """)
+
+    st.divider()
+    st.caption("✨ Skincare Clustering & Recommender")
+
+
+# ==========================================
+# HERO HEADER
+# ==========================================
+st.markdown(f"""
+<div class="hero">
+    <div class="hero-badge">✨ Machine Learning Beauty Analytics</div>
+    <h1>🧴 Skincare Clustering & Recommender</h1>
+    <p>
+        Sistem segmentasi cerdas dan rekomendasi produk skincare berbasis komposisi bahan aktif (INCI) 
+        serta estimasi harga pasar.
+    </p>
+    <div class="hero-pills">
+        <div class="hero-pill">🤖 Model: {nama_model}</div>
+        <div class="hero-pill">📊 {n_klaster} Segmen Klaster</div>
+        <div class="hero-pill">🛍️ {len(df):,} Katalog Produk</div>
+    </div>
+</div>
+""", unsafe_allow_html=True)
+
+
+# ==========================================
+# TABS
+# ==========================================
 tab1, tab2, tab3 = st.tabs([
-    "🔍 Prediksi Klaster Produk Baru",
-    "📊 Eksplorasi Profil Klaster",
-    "📈 Performa & Info Model"
+    "🔍 Prediksi & Rekomendasi",
+    "📊 Eksplorasi Klaster",
+    "📈 Evaluasi Model"
 ])
 
-# ================= TAB 1 =================
+
+# ==========================================
+# TAB 1 - PREDIKSI & REKOMENDASI
+# ==========================================
 with tab1:
-    st.subheader("Cek Klaster Berdasarkan Komposisi Bahan & Harga")
-    col1, col2 = st.columns([2, 1])
+    st.markdown('<div class="section-title">✨ Analisis Formulasi & Rekomendasi Produk</div>', unsafe_allow_html=True)
+    st.markdown('<div class="section-sub">Gunakan preset cepat di bawah atau masukkan daftar komposisi bahan Anda sendiri.</div>', unsafe_allow_html=True)
+
+    presets = {
+        "💧 Hydrating Serum": (
+            "aqua, glycerin, niacinamide, sodium hyaluronate, panthenol, betaine, phenoxyethanol",
+            18.50
+        ),
+        "🌿 Acne & Pore Care": (
+            "aqua, salicylic acid, niacinamide, zinc pca, tea tree leaf oil, centella asiatica extract, butylene glycol",
+            14.00
+        ),
+        "✨ Anti-Aging & Brightening": (
+            "aqua, ascorbic acid, retinol, tocopherol, ferulic acid, squalane, ceramide np, glycerin",
+            36.00
+        )
+    }
+
+    if "bahan_val" not in st.session_state:
+        st.session_state.bahan_val = presets["💧 Hydrating Serum"][0]
+    if "harga_val" not in st.session_state:
+        st.session_state.harga_val = presets["💧 Hydrating Serum"][1]
+
+    p_cols = st.columns(3)
+    for idx, (label, (b_preset, h_preset)) in enumerate(presets.items()):
+        if p_cols[idx].button(f"Isi Contoh: {label}", use_container_width=True):
+            st.session_state.bahan_val = b_preset
+            st.session_state.harga_val = h_preset
+            st.rerun()
+
+    st.write("")
+    col1, col2 = st.columns([2.2, 1])
 
     with col1:
         bahan_input = st.text_area(
-            "Masukkan daftar bahan (pisahkan dengan koma):",
-            value="aqua, glycerin, phenoxyethanol, sodium hyaluronate, parfum",
-            height=110
-        )
-    with col2:
-        harga_input = st.number_input(
-            "Perkiraan Harga Produk (£ GBP):",
-            min_value=0.0,
-            max_value=1000.0,
-            value=20.00,
-            step=1.0
+            "🧪 Daftar Komposisi Bahan (INCI)",
+            key="bahan_val",
+            height=135,
+            help="Pisahkan setiap bahan menggunakan tanda koma (,)."
         )
 
-    if st.button("Prediksi Klaster", type="primary"):
-        if not bahan_input.strip():
-            st.warning("Silakan masukkan daftar bahan terlebih dahulu.")
+    with col2:
+        harga_input = st.number_input(
+            "💰 Perkiraan Harga (£ GBP)",
+            min_value=0.5,
+            max_value=500.0,
+            key="harga_val",
+            step=0.5
+        )
+
+        jumlah_bahan_est = len([b for b in bahan_input.split(",") if b.strip()])
+
+        c_in1, c_in2 = st.columns(2)
+        c_in1.metric("Total Bahan", f"{jumlah_bahan_est}")
+        c_in2.metric("Harga", f"£{harga_input:.2f}")
+
+    st.write("")
+    if st.button("✨ ANALISIS FORMULASI & CARI REKOMENDASI", use_container_width=True):
+        if not bahan_input.strip() or jumlah_bahan_est == 0:
+            st.warning("⚠️ Silakan masukkan minimal satu komposisi bahan yang valid.")
         else:
-            daftar_bahan = [b.strip().lower() for b in bahan_input.split(",") if b.strip()]
-            teks = " ".join(daftar_bahan)
+            teks = " ".join([b.strip().lower() for b in bahan_input.split(",") if b.strip()])
             X_t = tfidf.transform([teks]).toarray()
 
             num_vals = []
@@ -79,7 +451,7 @@ with tab1:
                 if col == "price_clean":
                     num_vals.append(harga_input)
                 elif col == "jumlah_bahan":
-                    num_vals.append(len(daftar_bahan))
+                    num_vals.append(jumlah_bahan_est)
                 else:
                     num_vals.append(float(df[col].median()) if col in df.columns else 0.0)
 
@@ -87,45 +459,73 @@ with tab1:
             X_new = np.hstack([X_t, X_n])
 
             pred_cluster = int(model.predict(X_new)[0])
-            anggota = df[df[cluster_col] == pred_cluster]
+            anggota = df[df[cluster_col] == pred_cluster].copy()
 
-            st.success(f"Produk ini masuk ke **Klaster {pred_cluster}** (mirip dengan **{len(anggota)} produk** lainnya).")
-            st.markdown("#### Rekomendasi Produk Serupa:")
-            cols_tampil = [c for c in ["product_name", "product_type", "price_clean", "jumlah_bahan"] if c in df.columns]
-            st.dataframe(anggota[cols_tampil].head(5), use_container_width=True)
+            st.success(f"🎉 Formulasi ini teridentifikasi masuk ke **Klaster {pred_cluster}** bersama **{len(anggota)} produk** serupa!")
 
-# ================= TAB 2 =================
+            m1, m2, m3, m4 = st.columns(4)
+            m1.metric("Klaster Prediksi", f"Klaster {pred_cluster}")
+            m2.metric("Populasi Klaster", f"{len(anggota)} Produk")
+            m3.metric("Rata-rata Harga", f"£{anggota['price_clean'].mean():.2f}" if not anggota.empty and "price_clean" in anggota.columns else "-")
+            kategori = anggota["product_type"].mode()[0] if not anggota.empty and "product_type" in anggota.columns else "-"
+            m4.metric("Kategori Dominan", kategori)
+
+            st.divider()
+            st.markdown("### 🛍️ Top 5 Rekomendasi Produk Paling Mirip")
+
+            if not anggota.empty:
+                if "clean_ingreds" in anggota.columns:
+                    cand_texts = anggota["clean_ingreds"].fillna("").astype(str).tolist()
+                    X_cand = tfidf.transform(cand_texts)
+                    sims = cosine_similarity(tfidf.transform([teks]), X_cand)[0]
+                    anggota["similarity"] = sims
+                    rekom = anggota.sort_values(by="similarity", ascending=False).head(5)
+                else:
+                    anggota["similarity"] = 0.0
+                    rekom = anggota.head(5)
+
+                for _, row in rekom.iterrows():
+                    match_pct = int(round(row["similarity"] * 100))
+                    match_badge = f'<span class="badge-match">✨ {match_pct}% Kecocokan Bahan</span>' if match_pct > 0 else ""
+                    nama_prod = row["product_name"] if "product_name" in row else "Produk Skincare"
+                    tipe_prod = row["product_type"] if "product_type" in row else "Skincare"
+                    jml_bhn = int(row["jumlah_bahan"]) if "jumlah_bahan" in row else 0
+                    hrg_prod = f"£{row['price_clean']:.2f}" if "price_clean" in row else "-"
+
+                    st.markdown(f"""
+                    <div class="product-card">
+                        <div>
+                            <div class="product-title">{nama_prod}</div>
+                            <div class="product-meta">
+                                <span class="badge-type">{tipe_prod}</span>
+                                {match_badge}
+                                 •  🧪 {jml_bhn} bahan aktif
+                            </div>
+                        </div>
+                        <div class="product-price">{hrg_prod}</div>
+                    </div>
+                    """, unsafe_allow_html=True)
+            else:
+                st.warning("Belum ditemukan produk pada klaster tersebut.")
+
+
+# ==========================================
+# TAB 2 - EKSPLORASI KLASTER
+# ==========================================
 with tab2:
-    st.subheader("Jelajahi Anggota & Karakteristik Setiap Klaster")
-    daftar_klaster = sorted(df[cluster_col].unique())
-    pilih_k = st.selectbox("Pilih ID Klaster:", daftar_klaster)
-    sub = df[df[cluster_col] == pilih_k]
+    st.markdown('<div class="section-title">📊 Peta Distribusi Produk Skincare</div>', unsafe_allow_html=True)
+    st.markdown('<div class="section-sub">Sebaran jumlah produk pada setiap segmen klaster hasil pemodelan.</div>', unsafe_allow_html=True)
 
-    c1, c2, c3 = st.columns(3)
-    c1.metric("Jumlah Produk", len(sub))
-    c2.metric("Rata-rata Harga", f"£{sub['price_clean'].mean():.2f}" if "price_clean" in sub.columns else "-")
-    c3.metric("Kategori Terbanyak", sub["product_type"].mode()[0] if "product_type" in sub.columns and not sub.empty else "-")
+    dist = df[cluster_col].value_counts().sort_index()
+    a, b = st.columns([2.2, 1])
 
-    if "clean_ingreds" in sub.columns:
-        semua_bahan = [
-            b.strip()
-            for row in sub["clean_ingreds"].dropna()
-            for b in str(row).split(",")
-            if b.strip()
-        ]
-        top_bahan = Counter(semua_bahan).most_common(8)
-        teks_bahan = ", ".join([f"{b} ({n})" for b, n in top_bahan])
-        st.info(f"**8 Bahan Paling Dominan:** {teks_bahan}")
+    with a:
+        st.bar_chart(dist, color="#C2185B", height=290)
 
-    cols_tampil = [c for c in ["product_name", "product_type", "price_clean", "jumlah_bahan"] if c in df.columns]
-    st.dataframe(sub[cols_tampil], use_container_width=True)
+    with b:
+        st.metric("Total Katalog", f"{len(df):,} Produk")
+        st.metric("Jumlah Segmen", f"{len(dist)} Klaster")
+        st.metric("Klaster Terpadat", f"Klaster {dist.idxmax()} ({dist.max()} item)")
 
-# ================= TAB 3 =================
-with tab3:
-    st.subheader("Hasil Evaluasi Model pada Data Uji")
-    st.markdown("Data Latih: **900** produk | Data Uji: **226** produk")
-    metrics_dict = art.get("metrics", {})
-    if metrics_dict:
-        st.json(metrics_dict)
-    else:
-        st.json({k: str(v) for k, v in art.items() if k not in ["tfidf", "scaler", "model"]})
+    st.divider()
+    st.markdown('<div class="section-title">🔎 Bedah Karakteristik Klaster</div>', unsafe_allow_html=True
