@@ -26,13 +26,11 @@ html, body, [class*="css"] {
     font-family: 'Plus Jakarta Sans', sans-serif;
 }
 
-/* Latar Utama */
 .stApp {
     background: linear-gradient(180deg, #FFF7FA 0%, #FFFDFE 100%);
     color: #2B1720;
 }
 
-/* Sidebar */
 [data-testid="stSidebar"] {
     background: linear-gradient(180deg, #FDF0F5 0%, #FCE4EC 100%);
     border-right: 1px solid #F8BBD0;
@@ -44,7 +42,6 @@ html, body, [class*="css"] {
     color: #880E4F !important;
 }
 
-/* Hero Banner */
 .hero {
     background: linear-gradient(125deg, #880E4F 0%, #C2185B 55%, #EC407A 100%);
     padding: 36px 40px;
@@ -101,7 +98,6 @@ html, body, [class*="css"] {
     color: #FFFFFF;
 }
 
-/* Section Title */
 .section-title {
     color: #880E4F;
     font-size: 22px;
@@ -116,7 +112,6 @@ html, body, [class*="css"] {
     margin-bottom: 18px;
 }
 
-/* Metric Cards */
 div[data-testid="metric-container"] {
     background: #FFFFFF;
     border: 1px solid #F8BBD0;
@@ -142,7 +137,6 @@ div[data-testid="metric-container"]:hover {
     font-weight: 600 !important;
 }
 
-/* Tabs */
 .stTabs [data-baseweb="tab-list"] {
     gap: 8px;
     background: #FCE4EC;
@@ -166,7 +160,6 @@ div[data-testid="metric-container"]:hover {
     box-shadow: 0 3px 10px rgba(173, 20, 87, 0.12);
 }
 
-/* Primary Button */
 .stButton > button[kind="primary"], .stButton > button {
     background: linear-gradient(90deg, #C2185B 0%, #880E4F 100%);
     color: #FFFFFF;
@@ -185,7 +178,6 @@ div[data-testid="metric-container"]:hover {
     color: #FFFFFF;
 }
 
-/* Product Recommendation Card */
 .product-card {
     background: #FFFFFF;
     border: 1px solid #F8BBD0;
@@ -239,7 +231,6 @@ div[data-testid="metric-container"]:hover {
     text-align: right;
 }
 
-/* Ingredient Bar */
 .ingred-card {
     background: #FFFFFF;
     border: 1px solid #F8BBD0;
@@ -270,7 +261,6 @@ div[data-testid="metric-container"]:hover {
     border-radius: 99px;
 }
 
-/* Dataframe & Divider */
 div[data-testid="stDataFrame"] {
     border: 1px solid #F8BBD0;
     border-radius: 14px;
@@ -304,7 +294,6 @@ def load_assets():
 
 art, df = load_assets()
 
-# Deteksi otomatis nama kolom klaster di CSV
 cluster_col = next(
     (c for c in df.columns if "cluster" in c.lower() or "label" in c.lower()),
     df.columns[-1]
@@ -528,4 +517,118 @@ with tab2:
         st.metric("Klaster Terpadat", f"Klaster {dist.idxmax()} ({dist.max()} item)")
 
     st.divider()
- st.markdown('<div class="section-title">🔎 Bedah Karakteristik Klaster</div>', unsafe_allow_html=True)
+    st.markdown('<div class="section-title">🔎 Bedah Karakteristik Klaster</div>', unsafe_allow_html=True)
+
+    pilih_k = st.selectbox(
+        "Pilih ID Klaster yang ingin dieksplorasi:",
+        sorted(df[cluster_col].unique()),
+        format_func=lambda x: f"Klaster {x} ({len(df[df[cluster_col] == x])} produk)"
+    )
+
+    sub = df[df[cluster_col] == pilih_k]
+
+    c1, c2, c3, c4 = st.columns(4)
+    c1.metric("Jumlah Produk", f"{len(sub)} Item")
+    c2.metric("Rata-rata Harga", f"£{sub['price_clean'].mean():.2f}" if "price_clean" in sub.columns else "-")
+    c3.metric("Rata-rata Bahan", f"{sub['jumlah_bahan'].mean():.1f} Bahan" if "jumlah_bahan" in sub.columns else "-")
+    kategori = sub["product_type"].mode()[0] if not sub.empty and "product_type" in sub.columns else "-"
+    c4.metric("Kategori Dominan", kategori)
+
+    st.write("")
+    st.markdown("#### 🧪 Top 8 Bahan Aktif Paling Dominan")
+
+    if "clean_ingreds" in sub.columns:
+        semua_bahan = [
+            b.strip()
+            for row in sub["clean_ingreds"].dropna()
+            for b in str(row).split(",")
+            if b.strip()
+        ]
+        top_bahan = Counter(semua_bahan).most_common(8)
+    else:
+        top_bahan = []
+
+    if top_bahan:
+        max_count = top_bahan[0][1]
+        col_b1, col_b2 = st.columns(2)
+        for idx, (nama, jumlah) in enumerate(top_bahan):
+            pct = int((jumlah / len(sub)) * 100) if len(sub) > 0 else 0
+            bar_w = int((jumlah / max_count) * 100)
+            target_col = col_b1 if idx % 2 == 0 else col_b2
+            target_col.markdown(f"""
+            <div class="ingred-card">
+                <div class="ingred-header">
+                    <span>🧴 {nama.title()}</span>
+                    <span>{jumlah} produk ({pct}%)</span>
+                </div>
+                <div class="ingred-bar-bg">
+                    <div class="ingred-bar-fill" style="width: {bar_w}%;"></div>
+                </div>
+            </div>
+            """, unsafe_allow_html=True)
+    else:
+        st.info("Tidak ada data komposisi bahan.")
+
+    st.write("")
+    st.markdown("#### 📋 Daftar Lengkap Produk dalam Klaster")
+    cols_ada = [c for c in ["product_name", "product_type", "price_clean", "jumlah_bahan"] if c in sub.columns]
+    tabel_sub = sub[cols_ada].copy()
+    rename_map = {
+        "product_name": "Nama Produk",
+        "product_type": "Kategori",
+        "price_clean": "Harga (£)",
+        "jumlah_bahan": "Jumlah Bahan"
+    }
+    tabel_sub.rename(columns=rename_map, inplace=True)
+    st.dataframe(tabel_sub, use_container_width=True, hide_index=True)
+
+
+# ==========================================
+# TAB 3 - EVALUASI MODEL
+# ==========================================
+with tab3:
+    st.markdown('<div class="section-title">📈 Performa & Validasi Model Clustering</div>', unsafe_allow_html=True)
+    st.markdown('<div class="section-sub">Ringkasan metrik internal dan eksternal berdasarkan pengujian model.</div>', unsafe_allow_html=True)
+
+    metrics_dict = art.get("metrics", {})
+
+    if metrics_dict:
+        st.markdown("#### 🤖 Konfigurasi & Metrik Utama")
+        k1, k2, k3, k4 = st.columns(4)
+        k1.metric("Algoritma Terbaik", str(metrics_dict.get("Algoritma", nama_model)))
+        k2.metric("Jumlah Klaster", f"{metrics_dict.get('Klaster', n_klaster)} Klaster")
+        k3.metric("Silhouette Score (↑)", f"{metrics_dict.get('Silhouette (↑)', 0):.4f}")
+        k4.metric("Davies-Bouldin (↓)", f"{metrics_dict.get('Davies-Bouldin (↓)', 0):.4f}")
+
+        st.write("")
+        st.markdown("#### 📊 Metrik Validasi Tambahan")
+        k5, k6, k7, k8 = st.columns(4)
+        k5.metric("Calinski-Harabasz (↑)", f"{metrics_dict.get('Calinski-Harabasz (↑)', 0):.2f}")
+        k6.metric("Adjusted Rand Index (↑)", f"{metrics_dict.get('ARI (↑)', 0):.4f}")
+        k7.metric("Normalized Mutual Info (↑)", f"{metrics_dict.get('NMI (↑)', 0):.4f}")
+        k8.metric("Data Noise (-1)", f"{metrics_dict.get('Noise (-1)', 0)} Produk")
+
+        st.divider()
+        with st.expander("ℹ️ Panduan Membaca Skor Evaluasi Clustering"):
+            st.markdown("""
+            - **Silhouette Score (↑):** Mengukur seberapa rapat produk berada di dalam klasternya dibanding klaster lain *(semakin tinggi semakin baik)*.
+            - **Davies-Bouldin Index (↓):** Mengukur rasio kemiripan antar klaster *(semakin mendekati 0 semakin baik)*.
+            - **Calinski-Harabasz (↑):** Mengukur rasio dispersi antar klaster dan di dalam klaster *(semakin tinggi semakin terpisah tegas)*.
+            - **Adjusted Rand Index / ARI (↑):** Mengukur tingkat kesesuaian hasil klasterisasi dengan kategori produk asli.
+            - **Normalized Mutual Information / NMI (↑):** Mengukur informasi bersama antara hasil klaster dan label kategori acuan.
+            - **Data Noise (-1):** Jumlah outlier yang tidak masuk ke klaster mana pun (`0` menandakan seluruh produk terkelompokkan).
+            """)
+    else:
+        st.json({k: str(v) for k, v in art.items() if k not in ["tfidf", "scaler", "model"]})
+
+
+# ==========================================
+# FOOTER
+# ==========================================
+st.divider()
+st.markdown("""
+<div class="footer">
+    🧴 <b>Skincare AI Dashboard</b>  •  Product Clustering & Recommendation System<br>
+    Built with Python, Streamlit & Scikit-Learn
+</div>
+""", unsafe_allow_html=True)
