@@ -42,6 +42,43 @@ html, body, [class*="css"] {
     color: #880E4F !important;
 }
 
+[data-testid="stSidebar"] p,
+[data-testid="stSidebar"] li,
+[data-testid="stSidebar"] span,
+[data-testid="stSidebar"] div {
+    color: #3D1A2B !important;
+}
+
+/* Perjelas Kotak Input, Label & Selectbox agar Tidak Gelap/Samar */
+label, .stTextArea label, .stNumberInput label, .stSelectbox label {
+    color: #6B123B !important;
+    font-weight: 700 !important;
+    font-size: 14px !important;
+}
+
+.stTextArea textarea,
+.stNumberInput input,
+div[data-baseweb="input"],
+div[data-baseweb="base-input"],
+div[data-baseweb="select"] > div {
+    background-color: #FFFFFF !important;
+    color: #2B1720 !important;
+    -webkit-text-fill-color: #2B1720 !important;
+    border: 1.5px solid #F48FB1 !important;
+    border-radius: 12px !important;
+}
+
+.stNumberInput button {
+    background-color: #FCE4EC !important;
+    color: #880E4F !important;
+    border: none !important;
+}
+
+.stAlert p {
+    color: #1A237E !important;
+}
+
+/* Hero Banner */
 .hero {
     background: linear-gradient(125deg, #880E4F 0%, #C2185B 55%, #EC407A 100%);
     padding: 36px 40px;
@@ -98,6 +135,7 @@ html, body, [class*="css"] {
     color: #FFFFFF;
 }
 
+/* Section Title */
 .section-title {
     color: #880E4F;
     font-size: 22px;
@@ -112,6 +150,7 @@ html, body, [class*="css"] {
     margin-bottom: 18px;
 }
 
+/* Metric Cards */
 div[data-testid="metric-container"] {
     background: #FFFFFF;
     border: 1px solid #F8BBD0;
@@ -137,6 +176,7 @@ div[data-testid="metric-container"]:hover {
     font-weight: 600 !important;
 }
 
+/* Tabs */
 .stTabs [data-baseweb="tab-list"] {
     gap: 8px;
     background: #FCE4EC;
@@ -160,9 +200,10 @@ div[data-testid="metric-container"]:hover {
     box-shadow: 0 3px 10px rgba(173, 20, 87, 0.12);
 }
 
+/* Primary Button */
 .stButton > button[kind="primary"], .stButton > button {
     background: linear-gradient(90deg, #C2185B 0%, #880E4F 100%);
-    color: #FFFFFF;
+    color: #FFFFFF !important;
     border: none;
     border-radius: 14px;
     padding: 12px 22px;
@@ -175,9 +216,10 @@ div[data-testid="metric-container"]:hover {
 .stButton > button:hover {
     transform: translateY(-2px);
     box-shadow: 0 8px 22px rgba(173, 20, 87, 0.32);
-    color: #FFFFFF;
+    color: #FFFFFF !important;
 }
 
+/* Product Recommendation Card */
 .product-card {
     background: #FFFFFF;
     border: 1px solid #F8BBD0;
@@ -231,6 +273,7 @@ div[data-testid="metric-container"]:hover {
     text-align: right;
 }
 
+/* Ingredient Bar */
 .ingred-card {
     background: #FFFFFF;
     border: 1px solid #F8BBD0;
@@ -315,7 +358,6 @@ else:
     df["Cluster"] = model.predict(X_all)
     cluster_col = "Cluster"
 
-# Pastikan kolom ingreds_text & price_clean tersedia
 ingred_col = "ingreds_text" if "ingreds_text" in df.columns else "clean_ingreds"
 sep_char = "|" if ingred_col == "ingreds_text" else ","
 
@@ -448,7 +490,6 @@ with tab1:
         if jumlah_bahan_est == 0:
             st.warning("⚠️ Silakan masukkan minimal satu komposisi bahan yang valid.")
         else:
-            # Sesuai pipeline Colab: pemisah '|' + np.log1p(harga_input)
             teks = "|".join(daftar_bahan_list)
             X_t = tfidf.transform([teks]).toarray()
 
