@@ -1,107 +1,85 @@
-import streamlit as st
-import pandas as pd
-import numpy as np
 import joblib
+import pandas as pd
+import streamlit as st
+import numpy as np
 from collections import Counter
+from sklearn.metrics.pairwise import cosine_similarity
 
-st.set_page_config(page_title="Skincare Product Clustering", page_icon="🧴", layout="wide")
-
-@st.cache_resource
-def load_artifacts():
-    artefak = joblib.load("model_skincare_clustering.joblib")
-    df_produk = pd.read_csv("data_produk_cluster.csv")
-    return artefak, df_produk
-
-artefak, df = load_artifacts()
-tfidf = artefak["tfidf"]
-scaler = artefak["scaler"]
-bobot = artefak["bobot"]
-model = artefak["model"]
-num_cols = artefak.get("num_cols", ["price_log", "jumlah_bahan"])
-metrik = artefak.get("metrik", {})
-
-st.title("🧴 Sistem Clustering & Rekomendasi Produk Skincare")
-st.markdown(
-    f"Model aktif: **{artefak['algo']}** dengan **k = {artefak['k']} klaster** "
-    f"(Bobot fitur numerik = `{bobot}`)"
+# ==========================================
+# KONFIGURASI HALAMAN
+# ==========================================
+st.set_page_config(
+    page_title="Skincare AI Dashboard",
+    page_icon="🧴",
+    layout="wide",
+    initial_sidebar_state="expanded"
 )
 
-tab1, tab2, tab3 = st.tabs([
-    "🔍 Prediksi Klaster Produk Baru",
-    "📊 Eksplorasi Profil Klaster",
-    "📈 Performa & Info Model"
-])
+# ==========================================
+# CUSTOM CSS (LUXURY BEAUTY EDITORIAL THEME)
+# ==========================================
+st.markdown("""
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
 
-with tab1:
-    st.subheader("Cek Klaster Berdasarkan Komposisi Bahan & Harga")
-    col1, col2 = st.columns([2, 1])
+html, body, [class*="css"] {
+    font-family: 'Plus Jakarta Sans', sans-serif;
+}
 
-    with col1:
-        ingreds_input = st.text_area(
-            "Masukkan daftar bahan (pisahkan dengan koma):",
-            value="aqua, glycerin, phenoxyethanol, sodium hyaluronate, parfum",
-            height=120
-        )
-    with col2:
-        harga_input = st.number_input(
-            "Perkiraan Harga Produk (£ GBP):",
-            min_value=0.5, max_value=500.0, value=20.0, step=0.5
-        )
+/* Latar Utama */
+.stApp {
+    background: linear-gradient(180deg, #FFF7FA 0%, #FFFDFE 100%);
+    color: #2B1720;
+}
 
-    if st.button("Prediksi Klaster", type="primary"):
-        daftar_bahan = [b.strip().lower() for b in ingreds_input.split(",") if b.strip()]
-        if not daftar_bahan:
-            st.warning("Harap masukkan minimal 1 nama bahan.")
-        else:
-            teks = "|".join(daftar_bahan)
-            A_new = tfidf.transform([teks]).toarray()
-            num_df = pd.DataFrame({
-                "price_log": [np.log1p(harga_input)],
-                "jumlah_bahan": [len(daftar_bahan)]
-            })
-            X_new = np.hstack([A_new, scaler.transform(num_df[num_cols]) * bobot])
-            cluster_pred = int(model.predict(X_new)[0])
+/* Sidebar */
+[data-testid="stSidebar"] {
+    background: linear-gradient(180deg, #FDF0F5 0%, #FCE4EC 100%);
+    border-right: 1px solid #F8BBD0;
+}
 
-            st.success(f"Produk ini masuk ke **Klaster {cluster_pred}**!")
+[data-testid="stSidebar"] h1, 
+[data-testid="stSidebar"] h2, 
+[data-testid="stSidebar"] h3 {
+    color: #880E4F !important;
+}
 
-            sub = df[df["Cluster"] == cluster_pred]
-            c1, c2, c3 = st.columns(3)
-            c1.metric("Total Produk Serupa", f"{len(sub)} produk")
-            c2.metric("Rata-rata Harga Klaster", f"£{sub['price_clean'].mean():.2f}")
-            c3.metric("Rata-rata Jumlah Bahan", f"{sub['jumlah_bahan'].mean():.1f} bahan")
+/* Hero Banner */
+.hero {
+    background: linear-gradient(125deg, #880E4F 0%, #C2185B 55%, #EC407A 100%);
+    padding: 36px 40px;
+    border-radius: 24px;
+    color: white;
+    margin-bottom: 26px;
+    box-shadow: 0 12px 30px rgba(136, 14, 79, 0.18);
+    position: relative;
+    overflow: hidden;
+}
 
-            st.markdown("**Contoh Produk Serupa di Klaster Ini:**")
-            st.dataframe(
-                sub[["product_name", "product_type", "price_clean", "jumlah_bahan"]].head(10),
-                use_container_width=True
-            )
+.hero-badge {
+    display: inline-block;
+    background: rgba(255, 255, 255, 0.2);
+    backdrop-filter: blur(6px);
+    padding: 5px 14px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.5px;
+    margin-bottom: 12px;
+    text-transform: uppercase;
+}
 
-with tab2:
-    st.subheader("Jelajahi Anggota & Karakteristik Setiap Klaster")
-    pilih_klaster = st.selectbox(
-        "Pilih ID Klaster:",
-        sorted(df["Cluster"].unique())
-    )
-    sub_k = df[df["Cluster"] == pilih_klaster]
+.hero h1 {
+    color: #FFFFFF !important;
+    font-size: 32px;
+    font-weight: 800;
+    margin: 0 0 8px 0;
+    letter-spacing: -0.5px;
+}
 
-    m1, m2, m3 = st.columns(3)
-    m1.metric("Jumlah Produk", len(sub_k))
-    m2.metric("Rata-rata Harga", f"£{sub_k['price_clean'].mean():.2f}")
-    m3.metric("Kategori Terbanyak", sub_k["product_type"].mode()[0])
-
-    bahan_counter = Counter(
-        b for t in sub_k["ingreds_text"].fillna("") for b in set(t.split("|")) if b
-    )
-    top_bahan = ", ".join([f"{b} ({cnt})" for b, cnt in bahan_counter.most_common(8)])
-    st.info(f"**8 Bahan Paling Dominan:** {top_bahan}")
-
-    st.dataframe(
-        sub_k[["product_name", "product_type", "price_clean", "jumlah_bahan"]],
-        use_container_width=True
-    )
-
-with tab3:
-    st.subheader("Hasil Evaluasi Model pada Data Uji")
-    if "n_train" in artefak and "n_test" in artefak:
-        st.write(f"Data Latih: **{artefak['n_train']}** produk | Data Uji: **{artefak['n_test']}** produk")
-    st.json(metrik if metrik else {"k": artefak["k"], "algo": artefak["algo"], "bobot": bobot})
+.hero p {
+    color: #FCE4EC;
+    font-size: 15px;
+    margin: 0 0 18px 0;
+    max-width: 720px;
+    line-height: 1.5;
