@@ -528,4 +528,4 @@ with tab2:
         st.metric("Klaster Terpadat", f"Klaster {dist.idxmax()} ({dist.max()} item)")
 
     st.divider()
-    st.markdown('<div class="section-title">🔎 Bedah Karakteristik Klaster</div>', unsafe_allow_html=True
+ st.markdown('<div class="section-title">🔎 Bedah Karakteristik Klaster</div>', unsafe_allow_html=True)
