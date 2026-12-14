@@ -283,7 +283,7 @@ hr {
 
 
 # ==========================================
-# LOAD MODEL DAN DATA (ANTI-KEYERROR)
+# LOAD MODEL DAN DATA (100% SINKRON COLAB)
 # ==========================================
 @st.cache_resource
 def load_assets():
@@ -294,19 +294,30 @@ def load_assets():
 
 art, df = load_assets()
 
-cluster_col = next(
-    (c for c in df.columns if "cluster" in c.lower() or "label" in c.lower()),
-    df.columns[-1]
-)
-
 tfidf = art["tfidf"]
 scaler = art["scaler"]
-weight = art.get("weight", art.get("num_weight", art.get("bobot", 0.1)))
+weight = art.get("bobot", art.get("weight", 0.1))
 model = art["model"]
-num_cols = art.get("num_cols", ["price_clean", "jumlah_bahan"])
+num_cols = art.get("num_cols", ["price_log", "jumlah_bahan"])
+nama_model = art.get("algo", art.get("best_model_name", "K-Means"))
+n_klaster = int(art.get("k", 16))
 
-n_klaster = art.get("n_clusters", df[cluster_col].nunique())
-nama_model = art.get("best_model_name", "K-Means")
+# Pastikan kolom klaster konsisten dengan hasil model (k=16)
+if "Cluster" in df.columns:
+    cluster_col = "Cluster"
+elif "cluster" in df.columns:
+    cluster_col = "cluster"
+else:
+    X_all = np.hstack([
+        tfidf.transform(df["ingreds_text"].fillna("")).toarray(),
+        scaler.transform(df[num_cols]) * weight
+    ])
+    df["Cluster"] = model.predict(X_all)
+    cluster_col = "Cluster"
+
+# Pastikan kolom ingreds_text & price_clean tersedia
+ingred_col = "ingreds_text" if "ingreds_text" in df.columns else "clean_ingreds"
+sep_char = "|" if ingred_col == "ingreds_text" else ","
 
 
 # ==========================================
@@ -323,12 +334,16 @@ with st.sidebar:
     col_s2.metric("Klaster", n_klaster)
 
     st.markdown("### 🤖 Arsitektur Model")
-    st.info(f"**Algoritma:** {nama_model}\n\n**Bobot Numerik:** `{weight}`")
+    st.info(
+        f"**Algoritma:** {nama_model}\n\n"
+        f"**Jumlah Klaster (k):** `{n_klaster}`\n\n"
+        f"**Bobot Numerik:** `{weight}`"
+    )
 
     st.markdown("### 💡 Cara Penggunaan")
     st.markdown("""
     1. Pilih contoh formulasi atau ketik daftar bahan (**INCI**).
-    2. Tentukan perkiraan harga produk.
+    2. Tentukan perkiraan harga produk (£).
     3. Tekan tombol **Analisis & Cari Rekomendasi**.
     4. Lihat klaster & rekomendasi produk paling mirip.
     """)
@@ -346,7 +361,7 @@ st.markdown(f"""
     <h1>🧴 Skincare Clustering & Recommender</h1>
     <p>
         Sistem segmentasi cerdas dan rekomendasi produk skincare berbasis komposisi bahan aktif (INCI) 
-        serta estimasi harga pasar.
+        serta transformasi log harga pasar.
     </p>
     <div class="hero-pills">
         <div class="hero-pill">🤖 Model: {nama_model}</div>
@@ -421,7 +436,8 @@ with tab1:
             step=0.5
         )
 
-        jumlah_bahan_est = len([b for b in bahan_input.split(",") if b.strip()])
+        daftar_bahan_list = [b.strip().lower() for b in bahan_input.split(",") if b.strip()]
+        jumlah_bahan_est = len(daftar_bahan_list)
 
         c_in1, c_in2 = st.columns(2)
         c_in1.metric("Total Bahan", f"{jumlah_bahan_est}")
@@ -429,22 +445,19 @@ with tab1:
 
     st.write("")
     if st.button("✨ ANALISIS FORMULASI & CARI REKOMENDASI", use_container_width=True):
-        if not bahan_input.strip() or jumlah_bahan_est == 0:
+        if jumlah_bahan_est == 0:
             st.warning("⚠️ Silakan masukkan minimal satu komposisi bahan yang valid.")
         else:
-            teks = " ".join([b.strip().lower() for b in bahan_input.split(",") if b.strip()])
+            # Sesuai pipeline Colab: pemisah '|' + np.log1p(harga_input)
+            teks = "|".join(daftar_bahan_list)
             X_t = tfidf.transform([teks]).toarray()
 
-            num_vals = []
-            for col in num_cols:
-                if col == "price_clean":
-                    num_vals.append(harga_input)
-                elif col == "jumlah_bahan":
-                    num_vals.append(jumlah_bahan_est)
-                else:
-                    num_vals.append(float(df[col].median()) if col in df.columns else 0.0)
-
-            X_n = scaler.transform([num_vals]) * weight
+            num_df = pd.DataFrame({
+                "price_log": [np.log1p(harga_input)],
+                "price_clean": [harga_input],
+                "jumlah_bahan": [jumlah_bahan_est]
+            })
+            X_n = scaler.transform(num_df[num_cols]) * weight
             X_new = np.hstack([X_t, X_n])
 
             pred_cluster = int(model.predict(X_new)[0])
@@ -455,43 +468,35 @@ with tab1:
             m1, m2, m3, m4 = st.columns(4)
             m1.metric("Klaster Prediksi", f"Klaster {pred_cluster}")
             m2.metric("Populasi Klaster", f"{len(anggota)} Produk")
-            m3.metric("Rata-rata Harga", f"£{anggota['price_clean'].mean():.2f}" if not anggota.empty and "price_clean" in anggota.columns else "-")
-            kategori = anggota["product_type"].mode()[0] if not anggota.empty and "product_type" in anggota.columns else "-"
+            m3.metric("Rata-rata Harga", f"£{anggota['price_clean'].mean():.2f}" if not anggota.empty else "-")
+            kategori = anggota["product_type"].mode()[0] if not anggota.empty else "-"
             m4.metric("Kategori Dominan", kategori)
 
             st.divider()
             st.markdown("### 🛍️ Top 5 Rekomendasi Produk Paling Mirip")
 
             if not anggota.empty:
-                if "clean_ingreds" in anggota.columns:
-                    cand_texts = anggota["clean_ingreds"].fillna("").astype(str).tolist()
-                    X_cand = tfidf.transform(cand_texts)
-                    sims = cosine_similarity(tfidf.transform([teks]), X_cand)[0]
-                    anggota["similarity"] = sims
-                    rekom = anggota.sort_values(by="similarity", ascending=False).head(5)
-                else:
-                    anggota["similarity"] = 0.0
-                    rekom = anggota.head(5)
+                cand_texts = anggota[ingred_col].fillna("").astype(str).tolist()
+                X_cand = tfidf.transform(cand_texts)
+                sims = cosine_similarity(tfidf.transform([teks]), X_cand)[0]
+                anggota["similarity"] = sims
+                rekom = anggota.sort_values(by="similarity", ascending=False).head(5)
 
                 for _, row in rekom.iterrows():
                     match_pct = int(round(row["similarity"] * 100))
                     match_badge = f'<span class="badge-match">✨ {match_pct}% Kecocokan Bahan</span>' if match_pct > 0 else ""
-                    nama_prod = row["product_name"] if "product_name" in row else "Produk Skincare"
-                    tipe_prod = row["product_type"] if "product_type" in row else "Skincare"
-                    jml_bhn = int(row["jumlah_bahan"]) if "jumlah_bahan" in row else 0
-                    hrg_prod = f"£{row['price_clean']:.2f}" if "price_clean" in row else "-"
 
                     st.markdown(f"""
                     <div class="product-card">
                         <div>
-                            <div class="product-title">{nama_prod}</div>
+                            <div class="product-title">{row['product_name']}</div>
                             <div class="product-meta">
-                                <span class="badge-type">{tipe_prod}</span>
+                                <span class="badge-type">{row['product_type']}</span>
                                 {match_badge}
-                                 •  🧪 {jml_bhn} bahan aktif
+                                 •  🧪 {int(row['jumlah_bahan'])} bahan aktif
                             </div>
                         </div>
-                        <div class="product-price">{hrg_prod}</div>
+                        <div class="product-price">£{row['price_clean']:.2f}</div>
                     </div>
                     """, unsafe_allow_html=True)
             else:
@@ -503,7 +508,7 @@ with tab1:
 # ==========================================
 with tab2:
     st.markdown('<div class="section-title">📊 Peta Distribusi Produk Skincare</div>', unsafe_allow_html=True)
-    st.markdown('<div class="section-sub">Sebaran jumlah produk pada setiap segmen klaster hasil pemodelan.</div>', unsafe_allow_html=True)
+    st.markdown('<div class="section-sub">Sebaran jumlah produk pada setiap segmen klaster hasil pemodelan (k = 16).</div>', unsafe_allow_html=True)
 
     dist = df[cluster_col].value_counts().sort_index()
     a, b = st.columns([2.2, 1])
@@ -529,24 +534,21 @@ with tab2:
 
     c1, c2, c3, c4 = st.columns(4)
     c1.metric("Jumlah Produk", f"{len(sub)} Item")
-    c2.metric("Rata-rata Harga", f"£{sub['price_clean'].mean():.2f}" if "price_clean" in sub.columns else "-")
-    c3.metric("Rata-rata Bahan", f"{sub['jumlah_bahan'].mean():.1f} Bahan" if "jumlah_bahan" in sub.columns else "-")
-    kategori = sub["product_type"].mode()[0] if not sub.empty and "product_type" in sub.columns else "-"
+    c2.metric("Rata-rata Harga", f"£{sub['price_clean'].mean():.2f}")
+    c3.metric("Rata-rata Bahan", f"{sub['jumlah_bahan'].mean():.1f} Bahan")
+    kategori = sub["product_type"].mode()[0] if not sub.empty else "-"
     c4.metric("Kategori Dominan", kategori)
 
     st.write("")
     st.markdown("#### 🧪 Top 8 Bahan Aktif Paling Dominan")
 
-    if "clean_ingreds" in sub.columns:
-        semua_bahan = [
-            b.strip()
-            for row in sub["clean_ingreds"].dropna()
-            for b in str(row).split(",")
-            if b.strip()
-        ]
-        top_bahan = Counter(semua_bahan).most_common(8)
-    else:
-        top_bahan = []
+    semua_bahan = [
+        b.strip()
+        for row in sub[ingred_col].dropna()
+        for b in set(str(row).split(sep_char))
+        if b.strip()
+    ]
+    top_bahan = Counter(semua_bahan).most_common(8)
 
     if top_bahan:
         max_count = top_bahan[0][1]
@@ -571,15 +573,8 @@ with tab2:
 
     st.write("")
     st.markdown("#### 📋 Daftar Lengkap Produk dalam Klaster")
-    cols_ada = [c for c in ["product_name", "product_type", "price_clean", "jumlah_bahan"] if c in sub.columns]
-    tabel_sub = sub[cols_ada].copy()
-    rename_map = {
-        "product_name": "Nama Produk",
-        "product_type": "Kategori",
-        "price_clean": "Harga (£)",
-        "jumlah_bahan": "Jumlah Bahan"
-    }
-    tabel_sub.rename(columns=rename_map, inplace=True)
+    tabel_sub = sub[["product_name", "product_type", "price_clean", "jumlah_bahan"]].copy()
+    tabel_sub.columns = ["Nama Produk", "Kategori", "Harga (£)", "Jumlah Bahan"]
     st.dataframe(tabel_sub, use_container_width=True, hide_index=True)
 
 
@@ -588,15 +583,15 @@ with tab2:
 # ==========================================
 with tab3:
     st.markdown('<div class="section-title">📈 Performa & Validasi Model Clustering</div>', unsafe_allow_html=True)
-    st.markdown('<div class="section-sub">Ringkasan metrik internal dan eksternal berdasarkan pengujian model.</div>', unsafe_allow_html=True)
+    st.markdown('<div class="section-sub">Ringkasan metrik internal dan eksternal pada Testing Data (226 Produk).</div>', unsafe_allow_html=True)
 
-    metrics_dict = art.get("metrics", {})
+    metrics_dict = art.get("metrik", art.get("metrics", {}))
 
     if metrics_dict:
         st.markdown("#### 🤖 Konfigurasi & Metrik Utama")
         k1, k2, k3, k4 = st.columns(4)
         k1.metric("Algoritma Terbaik", str(metrics_dict.get("Algoritma", nama_model)))
-        k2.metric("Jumlah Klaster", f"{metrics_dict.get('Klaster', n_klaster)} Klaster")
+        k2.metric("Jumlah Klaster", f"{int(metrics_dict.get('Klaster', n_klaster))} Klaster")
         k3.metric("Silhouette Score (↑)", f"{metrics_dict.get('Silhouette (↑)', 0):.4f}")
         k4.metric("Davies-Bouldin (↓)", f"{metrics_dict.get('Davies-Bouldin (↓)', 0):.4f}")
 
@@ -606,7 +601,7 @@ with tab3:
         k5.metric("Calinski-Harabasz (↑)", f"{metrics_dict.get('Calinski-Harabasz (↑)', 0):.2f}")
         k6.metric("Adjusted Rand Index (↑)", f"{metrics_dict.get('ARI (↑)', 0):.4f}")
         k7.metric("Normalized Mutual Info (↑)", f"{metrics_dict.get('NMI (↑)', 0):.4f}")
-        k8.metric("Data Noise (-1)", f"{metrics_dict.get('Noise (-1)', 0)} Produk")
+        k8.metric("Data Noise (-1)", f"{int(metrics_dict.get('Noise (-1)', 0))} Produk")
 
         st.divider()
         with st.expander("ℹ️ Panduan Membaca Skor Evaluasi Clustering"):
